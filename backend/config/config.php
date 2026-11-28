@@ -12,6 +12,12 @@ return [
         // Taille maximale d'une vidéo, en Mo (PHP doit aussi l'autoriser : voir le README).
         'video_max_mo' => (int) (getenv('UPLOAD_VIDEO_MAX_MO') ?: 200),
     ],
+    'cloudinary' => [
+        // Laisser vide pour conserver le stockage local. Ne jamais committer de secret.
+        'cloud_name' => getenv('CLOUDINARY_CLOUD_NAME') ?: '',
+        'api_key' => getenv('CLOUDINARY_API_KEY') ?: '',
+        'api_secret' => getenv('CLOUDINARY_API_SECRET') ?: '',
+    ],
     'db' => [
         'host' => getenv('DB_HOST') ?: '127.0.0.1',
         'port' => getenv('DB_PORT') ?: '3306',

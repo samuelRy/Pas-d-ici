@@ -1,6 +1,8 @@
 FROM php:8.2-apache
-RUN a2enmod rewrite headers \
- && docker-php-ext-install pdo pdo_mysql mysqli
+RUN apt-get update && apt-get install -y --no-install-recommends libcurl4-openssl-dev \
+ && docker-php-ext-install curl pdo pdo_mysql mysqli \
+ && rm -rf /var/lib/apt/lists/* \
+ && a2enmod rewrite headers
 
 COPY frontend/ /var/www/html/
 COPY backend/  /var/www/backend/

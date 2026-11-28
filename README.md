@@ -82,3 +82,16 @@ mysql -u root -p danses_benin < database/migrations/2026-10-29_retraits_validati
 ```
 
 Une demande de retrait réserve le montant sur le solde. L'administrateur peut confirmer qu'il a effectué le paiement ou refuser avec un motif ; un refus recrédite automatiquement le solde réservé. En mode simulation, aucun transfert Mobile Money réel n'est effectué.
+
+## Stockage média Cloudinary (optionnel)
+
+Par défaut, le projet conserve le stockage local historique dans `backend/storage/uploads` (utile avec WAMP). Pour utiliser Cloudinary sur Render, ajoutez les trois variables d'environnement suivantes dans **Render → votre service → Environment** :
+
+- `CLOUDINARY_CLOUD_NAME` : nom du cloud dans la console Cloudinary ;
+- `CLOUDINARY_API_KEY` : clé API ;
+- `CLOUDINARY_API_SECRET` : secret API (à garder privé, ne pas le placer dans le dépôt Git).
+
+Lorsque les trois variables sont renseignées, les nouveaux fichiers vidéo et photo sont envoyés vers Cloudinary. Le backend conserve un identifiant Cloudinary dans la colonne `medias.chemin_fichier` et relaie les fichiers après vérification des droits d'accès existants. Si les trois variables sont absentes, le stockage local est utilisé. Une configuration partielle provoque une erreur explicite plutôt qu'un basculement silencieux vers le stockage local.
+
+L'extension PHP `cURL` est activée dans le `Dockerfile` pour les transferts Cloudinary. Les médias déjà présents sur le stockage local ne sont pas migrés automatiquement : ils restent accessibles tant que les fichiers locaux existent. Il faudra les migrer séparément avant de supprimer ou perdre l'ancien stockage.
+
