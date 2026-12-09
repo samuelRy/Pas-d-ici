@@ -145,6 +145,12 @@ final class StockageService
         if (!preg_match('#^(videos/[a-f0-9]{32}\.(mp4|webm)|images/[a-f0-9]{32}\.(jpg|png|webp))$#', $cheminRelatif)) return;
         $fichier = self::racine() . '/' . $cheminRelatif;
         if (is_file($fichier)) @unlink($fichier);
+        if (str_starts_with($cheminRelatif, 'videos/')) {
+            foreach (array_keys(QualiteVideo::ECHELLE) as $q) {
+                $derive = self::racine() . '/' . QualiteVideo::cheminLocal($cheminRelatif, $q);
+                if (is_file($derive)) @unlink($derive);
+            }
+        }
     }
 
     private static function supprimerCloudinary(string $publicIdAvecExtension, string $type): void
@@ -168,13 +174,18 @@ final class StockageService
     }
 
     /** Sert un média local ou relaie un média Cloudinary sans exposer son URL publique. */
-    public static function envoyer(string $cheminRelatif): never
+    public static function envoyer(string $cheminRelatif, ?int $qualite = null): never
     {
         if (preg_match('#^cloudinary:(image|video):([A-Za-z0-9_/-]+)\.(jpg|png|webp|mp4|webm)$#', $cheminRelatif, $m)) {
-            self::relayerCloudinary($m[1], $m[2], $m[3]);
+            self::relayerCloudinary($m[1], $m[2], $m[3], $qualite);
         }
         if (!preg_match('#^(videos/[a-f0-9]{32}\.(mp4|webm)|images/[a-f0-9]{32}\.(jpg|png|webp))$#', $cheminRelatif, $m)) {
             Response::erreurs(['Fichier introuvable.'], 404);
+        }
+        // Qualité réduite demandée : on sert la version convertie si elle existe, sinon l'original.
+        if ($qualite !== null && str_starts_with($cheminRelatif, 'videos/')) {
+            $derive = QualiteVideo::cheminLocal($cheminRelatif, $qualite);
+            if (is_file(self::racine() . '/' . $derive)) $cheminRelatif = $derive;
         }
         $fichier = self::racine() . '/' . $cheminRelatif;
         if (!is_file($fichier)) Response::erreurs(['Fichier introuvable.'], 404);
@@ -203,7 +214,7 @@ final class StockageService
         fclose($flux); exit;
     }
 
-    private static function relayerCloudinary(string $type, string $publicId, string $extension): never
+    private static function relayerCloudinary(string $type, string $publicId, string $extension, ?int $qualite = null): never
     {
         $credentials = self::identifiantsCloudinary();
         if ($credentials === null) Response::erreurs(['Stockage Cloudinary non configuré.'], 503);
@@ -211,6 +222,25 @@ final class StockageService
         $mime = match ($extension) { 'jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'mp4' => 'video/mp4', 'webm' => 'video/webm' };
         $url = 'https://res.cloudinary.com/' . rawurlencode($credentials['cloud']) . '/' . $type . '/upload/' . implode('/', array_map('rawurlencode', explode('/', $publicId))) . '.' . $extension;
         session_write_close();
+        if ($type === 'video' && $qualite !== null) {
+            // Version réduite générée par Cloudinary à la demande. Si elle n'est pas disponible (vidéo trop grosse
+            // pour la transformation à la volée sur l'offre gratuite, délai dépassé, erreur), on sert l'original.
+            $urlReduite = 'https://res.cloudinary.com/' . rawurlencode($credentials['cloud']) . '/video/upload/'
+                . QualiteVideo::transformationCloudinary($qualite) . '/'
+                . implode('/', array_map('rawurlencode', explode('/', $publicId))) . '.mp4';
+            $sonde = curl_init($urlReduite);
+            curl_setopt_array($sonde, [CURLOPT_NOBODY => true, CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 25, CURLOPT_RETURNTRANSFER => true]);
+            curl_exec($sonde);
+            $etat = (int) curl_getinfo($sonde, CURLINFO_HTTP_CODE);
+            curl_close($sonde);
+            if ($etat >= 200 && $etat < 300) {
+                $url = $urlReduite;
+                $mime = 'video/mp4';
+            } else {
+                error_log('Cloudinary : version ' . $qualite . 'p indisponible (HTTP ' . $etat . '), original servi.');
+            }
+        }
         while (ob_get_level() > 0) ob_end_clean();
         $ch = curl_init($url);
         $headersSent = false;

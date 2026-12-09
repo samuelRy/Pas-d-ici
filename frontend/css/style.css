@@ -3,6 +3,8 @@
 :root {
   --vert: #0E6B3C;
   --rouge: #C7261A;
+  --ocre: #E0A526;        /* accent en aplat, jamais pour du texte sur crème (contraste 1,98:1) */
+  --ocre-clair: #FBF1DC;  /* fond des articles et des mentions de vigilance */
   --creme: #F6F3EC;
   --encre: #1E1B16;
   --gris: #5A5448;
@@ -43,7 +45,13 @@ a:hover { text-decoration: underline; }
   background: #fff;
 }
 
+.marque img { display: block; height: 32px; width: auto; }
+.marque:hover { text-decoration: none; }
 .marque {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
   color: var(--encre);
   font-family: 'Bricolage Grotesque', system-ui, sans-serif;
   font-size: 22px;
@@ -444,7 +452,7 @@ h2 { margin: 24px 0 8px; font-family: 'Bricolage Grotesque', system-ui, sans-ser
 .admin-body { background:var(--creme); }
 .admin-layout { min-height:100vh; display:grid; grid-template-columns:240px minmax(0,1fr); }
 .admin-sidebar { position:sticky; top:0; display:flex; flex-direction:column; gap:28px; height:100vh; padding:24px 14px; background:#1e1b16; color:#fff; }
-.admin-marque { display:flex; flex-direction:column; gap:4px; padding:0 8px; color:#fff; font-family:'Bricolage Grotesque',sans-serif; font-size:18px; }
+.admin-marque { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:0 8px; color:#fff; font-family:'Bricolage Grotesque',sans-serif; font-size:18px; }
 .admin-marque span { color:#c9c2b6; font-family:'Figtree',sans-serif; font-size:12px; font-weight:400; }
 .admin-sidebar nav { display:flex; flex-direction:column; gap:7px; }
 .admin-nav { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; padding:10px; border:0; border-left:3px solid transparent; border-radius:8px; background:transparent; color:#e9e5dd; text-align:left; font:500 13px 'Figtree',sans-serif; cursor:pointer; }
@@ -546,7 +554,7 @@ h2 { margin: 24px 0 8px; font-family: 'Bricolage Grotesque', system-ui, sans-ser
 #liste-recents { margin-top:10px; }
 #liste-recents > li { list-style:none; }
 @media (min-width:900px) {
-  .navigation-basse { max-width:700px; right:50%; left:auto; width:100%; transform:translateX(50%); border:1px solid var(--bordure); border-bottom:0; border-radius:16px 16px 0 0; }
+  .navigation-basse { max-width:700px; right:50%; left:auto; width:100%; transform:translateX(50%); padding:7px 10px; border:1px solid var(--bordure); border-bottom:0; border-radius:16px 16px 0 0; }
 }
 @media (max-width:520px) {
   .entete { min-height:62px; padding:12px 20px; }
@@ -557,3 +565,25 @@ h2 { margin: 24px 0 8px; font-family: 'Bricolage Grotesque', system-ui, sans-ser
   .vedette-media { min-height:182px; }
   .accueil-titre h1 { font-size:27px; }
 }
+
+/* Protocole culturel, aperçu vidéo et commentaires */
+.protocole-culturel { margin:18px 0; padding:14px 16px; border:1px solid var(--ocre); border-radius:14px; background:var(--ocre-clair); }
+.protocole-culturel legend { padding:0 6px; font-weight:600; color:var(--encre); }
+.case-consentement { display:flex; gap:10px; align-items:flex-start; margin-top:12px; font-size:14px; line-height:1.4; }
+.case-consentement input { flex:none; width:22px; height:22px; margin-top:2px; }
+.apercu-video { display:block; max-width:100%; width:260px; margin-top:10px; border-radius:10px; border:1px solid var(--bordure); }
+.badge-sensible { display:inline-block; margin-top:4px; padding:2px 8px; border-radius:999px; background:var(--ocre-clair); border:1px solid var(--ocre); color:var(--encre); font-size:13px; font-weight:600; }
+.note-sensible { background:var(--ocre-clair); border-color:var(--ocre); color:var(--encre); }
+.section-commentaires { margin-top:28px; }
+.liste-commentaires { gap:12px; }
+.commentaire { padding:12px 14px; border:1px solid var(--bordure); border-radius:12px; background:#fff; }
+.commentaire-tete { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }
+.commentaire p { margin:6px 0 4px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.etoiles { color:var(--encre); letter-spacing:1px; }
+.bouton-lien { padding:6px 0; border:0; background:none; color:var(--gris); font:inherit; font-size:13px; text-decoration:underline; cursor:pointer; min-height:44px; }
+
+.choix-qualite { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0 0; }
+.choix-qualite select { max-width:100%; }
+.lien-retrait { margin-top:28px; }
+
+.admin-marque img { height:32px; width:auto; margin-bottom:4px; }

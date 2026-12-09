@@ -18,6 +18,10 @@ const corps = document.getElementById('corps');
 const sources = document.getElementById('sources');
 const contexte = document.getElementById('contexte_culturel');
 let fichiersPhotos = [];
+let apercuBlob = null;
+const apercuVideo = document.getElementById('apercu-video');
+const aideApercu = document.getElementById('aide-apercu');
+const selectSensibilite = document.getElementById('sensibilite');
 const el = Layout.el;
 
 function afficherBlocage(message) { blocage.textContent = message; blocage.hidden = false; }
@@ -25,6 +29,44 @@ function majPrix() {
   const gratuit = formulaire.elements.mode_monetisation.value === 'gratuit';
   champPrix.hidden = gratuit || formulaire.elements.mode_monetisation.value !== 'unite';
   document.getElementById('prix').required = !champPrix.hidden;
+}
+/* Un contenu sensible reste gratuit (règle du protocole culturel, aussi contrôlée par le serveur). */
+function majSensibilite() {
+  const sensible = selectSensibilite.value === 'sensible';
+  const radios = Array.from(formulaire.elements.mode_monetisation);
+  if (sensible) radios.forEach(r => { r.checked = r.value === 'gratuit'; r.disabled = r.value !== 'gratuit'; });
+  else radios.forEach(r => { r.disabled = false; });
+  document.getElementById('source_savoir').required = sensible;
+  document.getElementById('requis-source').hidden = !sensible;
+  majPrix();
+}
+/* Aperçu de la vidéo : une image est extraite dans le navigateur (aucun traitement serveur). */
+function capturerApercu(file) {
+  apercuBlob = null; apercuVideo.hidden = true; aideApercu.hidden = true;
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  const liberer = () => URL.revokeObjectURL(url);
+  video.muted = true; video.preload = 'metadata'; video.playsInline = true;
+  video.addEventListener('loadedmetadata', () => {
+    const d = Number.isFinite(video.duration) ? video.duration : 0;
+    video.currentTime = d > 0 ? Math.min(Math.max(d * 0.1, 0.5), d / 2) : 0;
+  }, { once: true });
+  video.addEventListener('seeked', () => {
+    const w = Math.min(640, video.videoWidth || 0);
+    if (!w) { liberer(); return; }
+    const h = Math.round(w * video.videoHeight / video.videoWidth);
+    const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+    canvas.toBlob(blob => {
+      liberer();
+      if (!blob) return;
+      apercuBlob = blob;
+      apercuVideo.src = URL.createObjectURL(blob); apercuVideo.hidden = false; aideApercu.hidden = false;
+    }, 'image/jpeg', 0.8);
+  }, { once: true });
+  video.addEventListener('error', liberer, { once: true });
+  video.src = url;
 }
 function majTempsLecture() {
   const words = corps.value.trim().split(/\s+/).filter(Boolean).length;
@@ -44,7 +86,7 @@ function majType() {
   document.getElementById('aide-fichier').textContent = 'Vidéo MP4 ou WebM, maximum 200 Mo.';
   chapeau.required = article; corps.required = article;
   document.getElementById('note-article').hidden = !article;
-  majPrix();
+  majSensibilite();
 }
 function renderPhotos() {
   apercusPhotos.replaceChildren();
@@ -92,6 +134,8 @@ Layout.ready.then(async session => {
 });
 document.querySelectorAll('.segment').forEach(b => b.addEventListener('click', () => { typeContenu.value = b.dataset.type; typeContenu.dispatchEvent(new Event('change')); }));
 typeContenu.addEventListener('change', majType);
+selectSensibilite.addEventListener('change', majSensibilite);
+fichier.addEventListener('change', () => capturerApercu(fichier.files && fichier.files[0]));
 formulaire.elements.mode_monetisation.forEach(r => r.addEventListener('change', majPrix));
 galerie.addEventListener('change', () => {
   if (galerie.files.length > 20) { Layout.showErrors(alerte, ['Choisissez 20 photos maximum.']); galerie.value = ''; }
@@ -108,12 +152,12 @@ formulaire.addEventListener('submit', async event => {
   const bouton = formulaire.querySelector('button[type="submit"]'); const original = bouton.textContent; bouton.disabled = true; bouton.textContent = 'Envoi en cours…';
   const data = new FormData(formulaire);
   if (typeContenu.value === 'photo') { data.delete('fichier'); data.delete('fichiers[]'); Array.from(galerie.files).forEach(file => data.append('fichiers[]', file)); }
-  if (typeContenu.value === 'video') { data.delete('fichiers[]'); }
+  if (typeContenu.value === 'video') { data.delete('fichiers[]'); if (apercuBlob) data.append('apercu', apercuBlob, 'apercu.jpg'); }
   if (typeContenu.value !== 'texte') { data.delete('chapeau'); data.delete('corps'); data.delete('sources'); }
   if (typeContenu.value === 'texte') { data.delete('fichier'); data.delete('fichiers[]'); data.delete('contexte_culturel'); }
   if (formulaire.elements.mode_monetisation.value !== 'unite') data.delete('prix');
   try {
-    await Api.post('/contenus', data); formulaire.reset(); fichiersPhotos = []; apercusPhotos.replaceChildren(); apercusPhotos.hidden = true; aideCouverture.hidden = true; majType(); majTempsLecture(); succes.hidden = false; succes.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await Api.post('/contenus', data); formulaire.reset(); apercuBlob = null; apercuVideo.hidden = true; aideApercu.hidden = true; fichiersPhotos = []; apercusPhotos.replaceChildren(); apercusPhotos.hidden = true; aideCouverture.hidden = true; majType(); majTempsLecture(); succes.hidden = false; succes.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) { Layout.showErrors(alerte, error.erreurs || [error.message]); alerte.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   finally { bouton.disabled = false; bouton.textContent = original; }
 });

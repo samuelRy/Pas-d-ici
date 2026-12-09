@@ -95,3 +95,41 @@ Lorsque les trois variables sont renseignées, les nouveaux fichiers vidéo et p
 
 L'extension PHP `cURL` est activée dans le `Dockerfile` pour les transferts Cloudinary. Les médias déjà présents sur le stockage local ne sont pas migrés automatiquement : ils restent accessibles tant que les fichiers locaux existent. Il faudra les migrer séparément avant de supprimer ou perdre l'ancien stockage.
 
+
+## Protocole culturel, commentaires modérés et aperçu des vidéos (décembre 2026)
+
+Pour une base déjà installée, sauvegardez-la puis exécutez **une seule fois** :
+
+```sh
+mysql -u root -p danses_benin < database/migrations/2026-12-06_protocole_culturel_commentaires.sql
+```
+
+- **Protocole culturel** : chaque publication demande une attestation de consentement ; un contenu « sensible » exige la mention de la troupe, du détenteur ou de la communauté consultée et reste gratuit (règle contrôlée par l'API et par la base). Voir `backend/API.md`.
+- **Commentaires** : notes de 1 à 5 et texte, signalement par les utilisateurs, masquage automatique au troisième signalement, file de modération dans l'onglet « Commentaires signalés » de l'administration.
+- **Aperçu des vidéos** : une image est extraite dans le navigateur au moment du choix du fichier et envoyée avec la vidéo. Aucun traitement vidéo n'est fait par le serveur. La politique de sécurité du navigateur autorise désormais `media-src 'self' blob:` (nécessaire pour lire la vidéo choisie avant l'envoi).
+
+## Outils de mesure (`outils/`)
+
+- `outils/mesure_donnees.sh fichier.mp4 [secondes]` : poids d'une vidéo à plusieurs qualités (ffmpeg requis), pour estimer le coût des données du spectateur.
+- `outils/simulation_economique.py` : simulation du modèle économique (revenus d'un créateur, coûts de stockage, seuil de rentabilité, coût des données). Les hypothèses sont en tête du fichier.
+
+## Limites actuelles
+
+Les paiements et retraits restent simulés. Les vidéos ne sont pas transcodées en plusieurs qualités : la lecture adaptative est une piste (voir le mémoire). Les commentaires n'ont pas de réponses ni de notifications.
+
+## Conversion des vidéos en plusieurs qualités et retrait à la demande (décembre 2026)
+
+Pour une base déjà installée, exécutez **une seule fois**, après la migration du 2026-12-06 :
+
+```sh
+mysql -u root -p danses_benin < database/migrations/2026-12-07_retrait_a_la_demande.sql
+```
+
+### Qualités de lecture
+- Le lecteur propose 360p, 480p, 720p ou l'original ; la qualité par défaut dépend de la connexion (mode économiseur ou connexion lente : 360p ; petit écran : 480p ; sinon 720p) et le choix est mémorisé dans le navigateur.
+- **Avec Cloudinary** (stockage actuel) : aucune installation. Cloudinary génère la version réduite à la première demande (`c_limit`, `q_auto`, H.264). Limite documentée par Cloudinary : la transformation à la volée est refusée pour les vidéos de plus de **40 Mo sur les offres gratuites** (300 Mo sur les offres payantes) ; dans ce cas, et en cas de délai dépassé, l'API sert l'original et écrit une ligne dans le journal. Pour des vidéos plus lourdes, il faut une offre payante ou des transformations générées à l'avance (non faites ici).
+- **Avec le stockage local** : installer ffmpeg (`apt-get install ffmpeg`, à ajouter au Dockerfile si besoin) puis lancer `php backend/bin/transcoder-videos.php` à la main ou par cron. Le script est relançable ; il produit des fichiers `<nom>.360p.mp4` et `<nom>.480p.mp4` à côté de l'original.
+- Cette fonction n'a pas été testée sur un Cloudinary réel : à valider sur le prototype déployé (vidéo de moins de 40 Mo, puis de plus de 40 Mo).
+
+### Retrait à la demande
+Sur chaque fiche, le lien « Demander le retrait de ce contenu » ouvre un formulaire public (`demande-retrait.html`). La demande suspend aussitôt le contenu ; l'administrateur l'examine dans l'onglet « Demandes de retrait » (visée : sous 7 jours, signalée en rouge au-delà mais **non automatisée**). Limites : aucune notification automatique n'est envoyée au demandeur ni au créateur, aucun remboursement n'est géré pour les acheteurs d'un contenu retiré, et la limite d'envois est par session (un robot sans cookie la contourne).

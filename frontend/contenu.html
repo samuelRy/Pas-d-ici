@@ -6,7 +6,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
-  <title>Contenu — Danses du Bénin</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/img/apple-touch-icon.png"><meta name="theme-color" content="#0E6B3C"><title>Contenu — Danses du Bénin</title>
 </head>
 <body>
   <header class="entete" id="entete"></header>
@@ -16,20 +16,39 @@
 
     <article id="fiche" hidden>
       <div id="lecteur"></div>
+      <div id="choix-qualite" class="choix-qualite" hidden><label for="qualite-video">Qualité de la vidéo</label><select id="qualite-video"></select><small id="aide-qualite" class="ligne-detail"></small></div>
       <p class="etiquette-fiche" id="kicker"></p>
       <h1 id="titre"></h1>
       <p class="chapeau" id="createur"></p>
       <p class="note" id="note-statut" hidden></p>
+      <p class="note note-sensible" id="note-sensible" hidden></p>
       <section class="boite-acces" id="acces"></section>
       <section id="section-contexte" hidden>
         <h2>Contexte culturel</h2>
         <p class="contexte" id="contexte"></p>
       </section>
       <section id="section-article" class="section-article" hidden><p class="chapeau" id="chapeau-article"></p><div class="corps-article" id="corps-article"></div><p class="ligne-detail" id="sources-article"></p><p class="ligne-detail" id="temps-lecture"></p></section>
+      <section id="section-commentaires" class="section-commentaires" hidden>
+        <h2>Avis et commentaires</h2>
+        <p class="ligne-detail" id="resume-notes"></p>
+        <div class="alerte" id="alerte-commentaire" role="alert" hidden></div>
+        <p class="succes" id="succes-commentaire" role="status" hidden></p>
+        <form class="formulaire" id="formulaire-commentaire" hidden>
+          <label for="note-commentaire">Note (facultative)</label>
+          <select id="note-commentaire" name="note"><option value="">Pas de note</option><option value="5">5 — Excellent</option><option value="4">4 — Très bien</option><option value="3">3 — Bien</option><option value="2">2 — Moyen</option><option value="1">1 — Décevant</option></select>
+          <label for="texte-commentaire">Votre commentaire</label>
+          <textarea id="texte-commentaire" name="texte" maxlength="1000" rows="3" placeholder="Partagez ce que vous avez appris ou apprécié, dans le respect des personnes et des traditions."></textarea>
+          <button type="submit" class="bouton">Publier mon avis</button>
+        </form>
+        <p class="ligne-detail" id="invite-connexion" hidden><a href="/connexion.html">Connectez-vous</a> pour laisser un avis.</p>
+        <ul class="liste liste-commentaires" id="liste-commentaires"></ul>
+      </section>
+      <p class="ligne-detail lien-retrait" id="zone-retrait" hidden><a id="lien-retrait" href="#">Demander le retrait de ce contenu</a> (personne filmée, troupe, détenteur de savoir)</p>
     </article>
   </main>
   <script src="/js/api.js"></script>
   <script src="/js/layout.js"></script>
   <script src="/js/contenu.js"></script>
+  <script src="/js/commentaires.js"></script>
 </body>
 </html>

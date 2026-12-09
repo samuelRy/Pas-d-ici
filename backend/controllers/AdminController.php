@@ -84,6 +84,54 @@ final class AdminController
         Response::ok(null);
     }
 
+    /** GET /api/admin/demandes-retrait : demandes de retrait de contenu en cours d'examen. */
+    public function demandesRetrait(): void
+    {
+        Auth::requireAdmin();
+        Response::ok(DemandeRetrait::enExamen());
+    }
+
+    /** POST /api/admin/demandes-retrait/decision { id, decision: accepter | rejeter, motif? } */
+    public function decisionDemandeRetrait(): void
+    {
+        Csrf::check();
+        $admin = Auth::requireAdmin();
+        $in = Request::json();
+        $id = filter_var($in['id'] ?? null, FILTER_VALIDATE_INT);
+        $decision = is_string($in['decision'] ?? null) ? $in['decision'] : '';
+        $motif = is_string($in['motif'] ?? null) ? trim($in['motif']) : '';
+        if ($id === false || !in_array($decision, ['accepter', 'rejeter'], true)) {
+            throw new ValidationException(['Requête invalide.'], 400);
+        }
+        if ($decision === 'rejeter' && ($motif === '' || mb_strlen($motif) > 255)) {
+            throw new ValidationException(['Indiquez le motif du rejet (255 caractères au plus).']);
+        }
+        DemandeRetrait::decider((int) $id, (int) $admin['id'], $decision, $motif !== '' ? $motif : null);
+        Response::ok(null);
+    }
+
+    /** GET /api/admin/commentaires : commentaires signalés par les utilisateurs. */
+    public function commentaires(): void
+    {
+        Auth::requireAdmin();
+        Response::ok(Commentaire::signales());
+    }
+
+    /** POST /api/admin/commentaires/decision { id, decision: masquer | retablir | supprimer } */
+    public function decisionCommentaire(): void
+    {
+        Csrf::check();
+        Auth::requireAdmin();
+        $in = Request::json();
+        $id = filter_var($in['id'] ?? null, FILTER_VALIDATE_INT);
+        $decision = is_string($in['decision'] ?? null) ? $in['decision'] : '';
+        if ($id === false || !in_array($decision, ['masquer', 'retablir', 'supprimer'], true)) {
+            throw new ValidationException(['Requête invalide.'], 400);
+        }
+        Commentaire::decider((int) $id, $decision);
+        Response::ok(null);
+    }
+
     /** GET /api/admin/media?id=<id du contenu> : lecture du fichier d'un contenu, pour le juger. */
     public function media(): void
     {

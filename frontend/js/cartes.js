@@ -19,9 +19,17 @@ const Cartes = (() => {
   function contenu(c) {
     const type = TYPES[c.type] || TYPES.video;
     const vignette = Layout.el('div', { class: 'vignette' });
+    if (c.couverture_id) {
+      // Image de couverture : aperçu extrait de la vidéo ou première photo en accès gratuit.
+      vignette.style.backgroundImage = 'url("/api/contenus/media?id=' + encodeURIComponent(c.id) + '&media_id=' + encodeURIComponent(c.couverture_id) + '")';
+      vignette.style.backgroundSize = 'cover';
+      vignette.style.backgroundPosition = 'center';
+    }
     if (c.type === 'video') {
       vignette.append(Layout.el('span', { class: 'lecture', 'aria-hidden': 'true' }, '▶'));
     }
+    const pied = [Layout.el('span', { class: 'carte-sous-titre' }, c.danse + ' · ' + prix(c) + ' · par ' + c.createur)];
+    if (c.sensibilite === 'sensible') pied.push(Layout.el('span', { class: 'badge-sensible' }, 'Contenu sensible · accès libre'));
     return Layout.el(
       'a',
       { class: 'carte-contenu ' + type.classe, href: '/contenu.html?id=' + encodeURIComponent(c.id) },
@@ -31,7 +39,7 @@ const Cartes = (() => {
         { class: 'carte-corps' },
         Layout.el('span', { class: 'etiquette' }, type.libelle),
         Layout.el('span', { class: 'carte-titre' }, c.titre),
-        Layout.el('span', { class: 'carte-sous-titre' }, c.danse + ' · ' + prix(c) + ' · par ' + c.createur)
+        ...pied
       )
     );
   }

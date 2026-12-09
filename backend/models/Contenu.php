@@ -9,14 +9,14 @@ final class Contenu
      * @param array{danse_id:int,titre:string,contexte:?string,mode:string,prix:?int} $d
      * @return int identifiant du contenu
      */
-    public static function creerVideo(int $createurId, array $d, string $cheminFichier): int
+    public static function creerVideo(int $createurId, array $d, string $cheminFichier, ?string $cheminApercu = null): int
     {
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
             $pdo->prepare(
-                'INSERT INTO contenus (createur_id, danse_id, type, titre, contexte_culturel, mode_monetisation, prix, statut)
-                 VALUES (:createur, :danse, \'video\', :titre, :contexte, :mode, :prix, \'en_validation\')'
+                'INSERT INTO contenus (createur_id, danse_id, type, titre, contexte_culturel, mode_monetisation, prix, consentement_atteste, sensibilite, source_savoir, statut)
+                 VALUES (:createur, :danse, \'video\', :titre, :contexte, :mode, :prix, :consent, :sens, :source, \'en_validation\')'
             )->execute([
                 'createur' => $createurId,
                 'danse'    => $d['danse_id'],
@@ -24,13 +24,21 @@ final class Contenu
                 'contexte' => $d['contexte'],
                 'mode'     => $d['mode'],
                 'prix'     => $d['prix'],
-            ]);
+            ] + self::protocole($d));
             $id = (int) $pdo->lastInsertId();
 
             $pdo->prepare(
                 'INSERT INTO medias (contenu_id, chemin_fichier, ordre, est_couverture, est_apercu_gratuit)
                  VALUES (:contenu, :chemin, 1, 0, 0)'
             )->execute(['contenu' => $id, 'chemin' => $cheminFichier]);
+
+            // Aperçu extrait de la vidéo : image de couverture, visible gratuitement (carte et lecteur).
+            if ($cheminApercu !== null) {
+                $pdo->prepare(
+                    'INSERT INTO medias (contenu_id, chemin_fichier, ordre, est_couverture, est_apercu_gratuit)
+                     VALUES (:contenu, :chemin, 2, 1, 1)'
+                )->execute(['contenu' => $id, 'chemin' => $cheminApercu]);
+            }
 
             $pdo->commit();
             return $id;
@@ -46,8 +54,8 @@ final class Contenu
         if ($chemins === []) throw new ValidationException(['Choisissez au moins une photo.']);
         $pdo = Database::pdo(); $pdo->beginTransaction();
         try {
-            $pdo->prepare("INSERT INTO contenus (createur_id, danse_id, type, titre, contexte_culturel, mode_monetisation, prix, statut) VALUES (:createur, :danse, 'photo', :titre, :contexte, :mode, :prix, 'en_validation')")
-                ->execute(['createur'=>$createurId,'danse'=>$d['danse_id'],'titre'=>$d['titre'],'contexte'=>$d['contexte'],'mode'=>$d['mode'],'prix'=>$d['prix']]);
+            $pdo->prepare("INSERT INTO contenus (createur_id, danse_id, type, titre, contexte_culturel, mode_monetisation, prix, consentement_atteste, sensibilite, source_savoir, statut) VALUES (:createur, :danse, 'photo', :titre, :contexte, :mode, :prix, :consent, :sens, :source, 'en_validation')")
+                ->execute(['createur'=>$createurId,'danse'=>$d['danse_id'],'titre'=>$d['titre'],'contexte'=>$d['contexte'],'mode'=>$d['mode'],'prix'=>$d['prix']] + self::protocole($d));
             $id=(int)$pdo->lastInsertId();
             $stmt=$pdo->prepare('INSERT INTO medias (contenu_id, chemin_fichier, ordre, est_couverture, est_apercu_gratuit) VALUES (:id, :chemin, :ordre, :couverture, :apercu)');
             foreach (array_values($chemins) as $i=>$path) $stmt->execute(['id'=>$id,'chemin'=>$path,'ordre'=>$i+1,'couverture'=>$i===0?1:0,'apercu'=>$i < $photosGratuites ? 1 : 0]);
@@ -60,8 +68,8 @@ final class Contenu
     {
         $pdo=Database::pdo(); $pdo->beginTransaction();
         try {
-            $pdo->prepare("INSERT INTO contenus (createur_id, danse_id, type, titre, contexte_culturel, mode_monetisation, prix, statut) VALUES (:createur, :danse, 'texte', :titre, :contexte, :mode, :prix, 'en_validation')")
-                ->execute(['createur'=>$createurId,'danse'=>$d['danse_id'],'titre'=>$d['titre'],'contexte'=>$d['contexte'],'mode'=>$d['mode'],'prix'=>$d['prix']]);
+            $pdo->prepare("INSERT INTO contenus (createur_id, danse_id, type, titre, contexte_culturel, mode_monetisation, prix, consentement_atteste, sensibilite, source_savoir, statut) VALUES (:createur, :danse, 'texte', :titre, :contexte, :mode, :prix, :consent, :sens, :source, 'en_validation')")
+                ->execute(['createur'=>$createurId,'danse'=>$d['danse_id'],'titre'=>$d['titre'],'contexte'=>$d['contexte'],'mode'=>$d['mode'],'prix'=>$d['prix']] + self::protocole($d));
             $id=(int)$pdo->lastInsertId();
             $mots=preg_match_all('/[\p{L}\p{N}]+/u', strip_tags($corps));
             $pdo->prepare('INSERT INTO articles (contenu_id, chapeau, corps, sources, temps_lecture_min) VALUES (:id, :chapeau, :corps, :sources, :temps)')
@@ -74,6 +82,27 @@ final class Contenu
     {
         $stmt=Database::pdo()->prepare('SELECT chapeau, corps, sources, temps_lecture_min FROM articles WHERE contenu_id = :id LIMIT 1');
         $stmt->execute(['id'=>$id]); return $stmt->fetch() ?: null;
+    }
+
+    /** Champs du protocole culturel, communs aux trois types de contenu. */
+    private static function protocole(array $d): array
+    {
+        return [
+            'consent' => !empty($d['consentement']) ? 1 : 0,
+            'sens'    => $d['sensibilite'] ?? 'ouverte',
+            'source'  => $d['source'] ?? null,
+        ];
+    }
+
+    /** Identifiant de l'image de couverture visible gratuitement (aperçu vidéo, première photo gratuite), ou null. */
+    public static function couvertureId(int $contenuId): ?int
+    {
+        $stmt = Database::pdo()->prepare(
+            'SELECT id FROM medias WHERE contenu_id = :id AND est_couverture = 1 AND est_apercu_gratuit = 1 ORDER BY ordre, id LIMIT 1'
+        );
+        $stmt->execute(['id' => $contenuId]);
+        $id = $stmt->fetchColumn();
+        return $id === false ? null : (int) $id;
     }
 
     /** Contenus d'un créateur, du plus récent au plus ancien. */
@@ -106,7 +135,7 @@ final class Contenu
     public static function enValidation(): array
     {
         $rows = Database::pdo()->query(
-            'SELECT c.id, c.type, c.titre, c.contexte_culturel, c.mode_monetisation, c.prix, c.cree_le, a.chapeau, a.corps AS article_corps, a.sources,
+            'SELECT c.id, c.type, c.titre, c.contexte_culturel, c.mode_monetisation, c.prix, c.cree_le, c.sensibilite, c.consentement_atteste, c.source_savoir, a.chapeau, a.corps AS article_corps, a.sources,
                     d.nom AS danse, u.nom AS createur
                FROM contenus c
                JOIN danses d ON d.id = c.danse_id
@@ -126,6 +155,9 @@ final class Contenu
             'chapeau' => $r['chapeau'] ?? null,
             'article_corps' => $r['article_corps'] ?? null,
             'sources' => $r['sources'] ?? null,
+            'sensibilite' => $r['sensibilite'],
+            'consentement_atteste' => (bool) $r['consentement_atteste'],
+            'source_savoir' => $r['source_savoir'],
             'mode_monetisation' => $r['mode_monetisation'],
             'prix'              => $r['prix'] !== null ? (int) $r['prix'] : null,
             'cree_le'           => $r['cree_le'],
@@ -256,7 +288,8 @@ final class Contenu
         $total = (int) $stmt->fetchColumn();
 
         $stmt = $pdo->prepare(
-            'SELECT c.id, c.type, c.titre, c.mode_monetisation, c.prix, c.publie_le, d.nom AS danse, u.nom AS createur
+            'SELECT c.id, c.type, c.titre, c.mode_monetisation, c.prix, c.publie_le, c.sensibilite, d.nom AS danse, u.nom AS createur,
+                    (SELECT m.id FROM medias m WHERE m.contenu_id = c.id AND m.est_couverture = 1 AND m.est_apercu_gratuit = 1 ORDER BY m.ordre, m.id LIMIT 1) AS couverture_id
                FROM contenus c
                JOIN danses d ON d.id = c.danse_id
                JOIN utilisateurs u ON u.id = c.createur_id
@@ -280,6 +313,8 @@ final class Contenu
             'mode_monetisation' => $r['mode_monetisation'],
             'prix'              => $r['prix'] !== null ? (int) $r['prix'] : null,
             'publie_le'         => $r['publie_le'],
+            'sensibilite'       => $r['sensibilite'],
+            'couverture_id'     => $r['couverture_id'] !== null ? (int) $r['couverture_id'] : null,
         ], $stmt->fetchAll());
 
         return ['items' => $items, 'total' => $total];
@@ -290,7 +325,7 @@ final class Contenu
     {
         $stmt = Database::pdo()->prepare(
             'SELECT c.id, c.createur_id, c.type, c.titre, c.contexte_culturel, c.mode_monetisation, c.prix,
-                    c.statut, c.nb_vues, c.publie_le, d.nom AS danse, d.region_origine, u.nom AS createur
+                    c.statut, c.nb_vues, c.publie_le, c.sensibilite, c.source_savoir, d.nom AS danse, d.region_origine, u.nom AS createur
                FROM contenus c
                JOIN danses d ON d.id = c.danse_id
                JOIN utilisateurs u ON u.id = c.createur_id

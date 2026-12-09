@@ -70,8 +70,12 @@ CREATE TABLE contenus (
   contexte_culturel  TEXT NULL,
   mode_monetisation  ENUM('gratuit', 'unite', 'abonnement') NOT NULL DEFAULT 'gratuit',
   prix               DECIMAL(10,2) NULL COMMENT 'Obligatoire si mode_monetisation = unite',
-  statut             ENUM('brouillon', 'en_validation', 'publie', 'refuse') NOT NULL DEFAULT 'en_validation',
+  statut             ENUM('brouillon', 'en_validation', 'publie', 'refuse', 'suspendu', 'retire') NOT NULL DEFAULT 'en_validation',
   motif_refus        VARCHAR(255) NULL,
+  -- Protocole culturel : attestation du créateur, niveau de sensibilité, source du savoir
+  consentement_atteste TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Le créateur atteste détenir les droits et l''accord des personnes et détenteurs concernés',
+  sensibilite        ENUM('ouverte', 'sensible') NOT NULL DEFAULT 'ouverte',
+  source_savoir      VARCHAR(255) NULL COMMENT 'Troupe, détenteur de savoir ou communauté consultée',
   modere_par         INT UNSIGNED NULL,
   nb_vues            INT UNSIGNED NOT NULL DEFAULT 0,
   cree_le            DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -82,7 +86,8 @@ CREATE TABLE contenus (
   CONSTRAINT fk_contenus_createur  FOREIGN KEY (createur_id) REFERENCES createurs (utilisateur_id) ON DELETE CASCADE,
   CONSTRAINT fk_contenus_danse     FOREIGN KEY (danse_id)    REFERENCES danses (id),
   CONSTRAINT fk_contenus_modere_par FOREIGN KEY (modere_par) REFERENCES utilisateurs (id) ON DELETE SET NULL,
-  CONSTRAINT ck_contenus_prix CHECK (mode_monetisation <> 'unite' OR (prix IS NOT NULL AND prix > 0))
+  CONSTRAINT ck_contenus_prix CHECK (mode_monetisation <> 'unite' OR (prix IS NOT NULL AND prix > 0)),
+  CONSTRAINT ck_contenus_sensible_gratuit CHECK (sensibilite <> 'sensible' OR mode_monetisation = 'gratuit')
 ) ENGINE=InnoDB;
 
 -- Fichiers d'un contenu photo (galerie) ou vidéo
@@ -178,12 +183,46 @@ CREATE TABLE commentaires (
   utilisateur_id   INT UNSIGNED NOT NULL,
   note             TINYINT UNSIGNED NULL,
   texte            TEXT NULL,
+  statut           ENUM('publie', 'masque') NOT NULL DEFAULT 'publie',
+  nb_signalements  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   cree_le          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  UNIQUE KEY uq_commentaires_auteur (contenu_id, utilisateur_id),
   KEY idx_commentaires_contenu (contenu_id),
+  KEY idx_commentaires_signales (nb_signalements),
   CONSTRAINT fk_commentaires_contenu     FOREIGN KEY (contenu_id)     REFERENCES contenus (id) ON DELETE CASCADE,
   CONSTRAINT fk_commentaires_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs (id) ON DELETE CASCADE,
   CONSTRAINT ck_commentaires_note CHECK (note IS NULL OR note BETWEEN 1 AND 5)
+) ENGINE=InnoDB;
+
+-- Demandes de retrait d'un contenu publié (personne filmée, troupe, détenteur de savoir)
+CREATE TABLE demandes_retrait_contenu (
+  id               INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  contenu_id       INT UNSIGNED NOT NULL,
+  nom              VARCHAR(120) NOT NULL,
+  contact          VARCHAR(190) NOT NULL COMMENT 'Adresse e-mail ou téléphone ; donnée personnelle visible des seuls administrateurs',
+  qualite          ENUM('personne_filmee', 'troupe_ou_detenteur', 'representant_legal', 'autre') NOT NULL,
+  motif            TEXT NOT NULL,
+  statut           ENUM('en_examen', 'acceptee', 'rejetee') NOT NULL DEFAULT 'en_examen',
+  decision_motif   VARCHAR(255) NULL,
+  traite_par       INT UNSIGNED NULL,
+  cree_le          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  traite_le        DATETIME NULL,
+  PRIMARY KEY (id),
+  KEY idx_demandes_statut (statut, cree_le),
+  KEY idx_demandes_contenu (contenu_id, statut),
+  CONSTRAINT fk_demandes_contenu   FOREIGN KEY (contenu_id) REFERENCES contenus (id) ON DELETE CASCADE,
+  CONSTRAINT fk_demandes_traite_par FOREIGN KEY (traite_par) REFERENCES utilisateurs (id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Signalements de commentaires (un par utilisateur) : au troisième, le commentaire est masqué
+CREATE TABLE signalements_commentaires (
+  commentaire_id   INT UNSIGNED NOT NULL,
+  utilisateur_id   INT UNSIGNED NOT NULL,
+  cree_le          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (commentaire_id, utilisateur_id),
+  CONSTRAINT fk_signalements_commentaire FOREIGN KEY (commentaire_id) REFERENCES commentaires (id) ON DELETE CASCADE,
+  CONSTRAINT fk_signalements_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE parametres (

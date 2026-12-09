@@ -4,9 +4,9 @@ const alerte = document.getElementById('alerte');
 const confirmation = document.getElementById('confirmation');
 const blocage = document.getElementById('blocage');
 const espace = document.getElementById('espace');
-const panels = { contenus: document.getElementById('panneau-contenus'), createurs: document.getElementById('panneau-createurs'), retraits: document.getElementById('panneau-retraits') };
-const bodies = { contenus: document.getElementById('liste-contenus'), createurs: document.getElementById('liste-createurs'), retraits: document.getElementById('liste-retraits') };
-const empty = { contenus: document.getElementById('vide-contenus'), createurs: document.getElementById('vide-createurs'), retraits: document.getElementById('vide-retraits') };
+const panels = { contenus: document.getElementById('panneau-contenus'), createurs: document.getElementById('panneau-createurs'), retraits: document.getElementById('panneau-retraits'), commentaires: document.getElementById('panneau-commentaires'), demandes: document.getElementById('panneau-demandes') };
+const bodies = { contenus: document.getElementById('liste-contenus'), createurs: document.getElementById('liste-createurs'), retraits: document.getElementById('liste-retraits'), commentaires: document.getElementById('liste-commentaires'), demandes: document.getElementById('liste-demandes') };
+const empty = { contenus: document.getElementById('vide-contenus'), createurs: document.getElementById('vide-createurs'), retraits: document.getElementById('vide-retraits'), commentaires: document.getElementById('vide-commentaires'), demandes: document.getElementById('vide-demandes') };
 let treated = 0;
 function money(n) { return new Intl.NumberFormat('fr-FR').format(Number(n || 0)) + ' FCFA'; }
 function notify(message) { confirmation.textContent = message; confirmation.hidden = false; confirmation.scrollIntoView({behavior:'smooth',block:'nearest'}); }
@@ -24,6 +24,9 @@ async function action(buttons, url, data, message, onSuccess) {
 function contenuRow(c) {
   const type = {video:'Vidéo',photo:'Photos',texte:'Article'}[c.type] || c.type;
   const title = el('div', {class:'admin-title-cell'}, el('strong',{},c.titre), el('small',{},c.mode_monetisation === 'unite' ? money(c.prix) : c.mode_monetisation === 'abonnement' ? 'Abonnement' : 'Gratuit'));
+  if (c.sensibilite === 'sensible') title.append(el('small', {class:'badge-sensible'}, 'Sensible · source : ' + (c.source_savoir || 'non précisée') + ' — vérifier l’accord de la communauté avant approbation'));
+  else if (c.source_savoir) title.append(el('small', {}, 'Source : ' + c.source_savoir));
+  if (!c.consentement_atteste) title.append(el('small', {class:'badge-sensible'}, 'Aucune attestation de consentement (contenu antérieur au protocole)'));
   const actions = el('div',{class:'admin-actions'});
   const preview = button(c.type === 'video' ? 'Aperçu' : c.type === 'photo' ? 'Photo' : 'Lire', 'bouton-discret', () => {
     const existing = tr.nextElementSibling;
@@ -54,8 +57,32 @@ function retraitRow(r) {
   actions.append(approve,reject);
   const tr=row(who,money(r.montant),contact,String(r.demande_le).slice(0,16),actions); return tr;
 }
+function commentaireRow(c) {
+  const contenu = el('div', {class:'admin-title-cell'}, el('a', {href:'/contenu.html?id='+encodeURIComponent(c.contenu_id)}, c.titre));
+  const texte = el('div', {class:'ligne-texte'}, el('span', {}, (c.note ? '★'.repeat(c.note) + ' ' : '') + (c.texte || '(note seule)')), el('small', {}, c.statut === 'masque' ? 'Masqué' : 'Visible'));
+  const actions = el('div', {class:'admin-actions'});
+  const decider = (decision, message) => () => action([masquer, retablir, supprimer], '/admin/commentaires/decision', {id:c.id, decision}, message, () => { tr.remove(); refreshCounts('commentaires'); });
+  const masquer = button('Masquer', 'bouton-discret', () => { if (c.statut === 'masque') { notify('Ce commentaire est déjà masqué.'); return; } decider('masquer', 'Commentaire masqué.')(); });
+  const retablir = button('Rétablir', '', decider('retablir', 'Commentaire rétabli : les signalements sont effacés.'));
+  const supprimer = button('Supprimer', 'bouton-contour-refus', () => { if (!confirm('Supprimer définitivement ce commentaire ?')) return; decider('supprimer', 'Commentaire supprimé.')(); });
+  actions.append(masquer, retablir, supprimer);
+  const tr = row(contenu, c.auteur, texte, String(c.nb_signalements), actions); return tr;
+}
+const QUALITES_DEMANDEUR = { personne_filmee: 'Personne filmée', troupe_ou_detenteur: 'Troupe / détenteur / communauté', representant_legal: 'Représentant légal', autre: 'Autre' };
+function demandeRow(d) {
+  const jours = Math.floor((Date.now() - new Date(String(d.cree_le).replace(' ', 'T')).getTime()) / 86400000);
+  const contenu = el('div', {class:'admin-title-cell'}, el('a', {href:'/contenu.html?id='+encodeURIComponent(d.contenu_id)}, d.titre), el('small', {}, 'Créateur : ' + d.createur));
+  const qui = el('div', {class:'ligne-texte'}, el('strong', {}, d.nom), el('small', {}, d.contact), el('small', {}, QUALITES_DEMANDEUR[d.qualite] || d.qualite));
+  const depuis = el('span', {class: jours >= 7 ? 'badge-sensible' : ''}, jours <= 0 ? 'Aujourd’hui' : jours + ' j' + (jours >= 7 ? ' — au-delà de 7 jours' : ''));
+  const actions = el('div', {class:'admin-actions'});
+  const apres = () => { tr.remove(); refreshCounts('demandes'); };
+  const accepter = button('Accepter le retrait', '', () => { if (!confirm('Retirer définitivement « ' + d.titre + ' » ?')) return; action([accepter, rejeter], '/admin/demandes-retrait/decision', {id:d.id, decision:'accepter'}, 'Contenu retiré.', apres); });
+  const rejeter = button('Rejeter', 'bouton-contour-refus', () => { const motif = prompt('Motif du rejet (court) :'); if (motif === null) return; if (!motif.trim()) { Layout.showErrors(alerte, ['Le motif du rejet est obligatoire.']); return; } action([accepter, rejeter], '/admin/demandes-retrait/decision', {id:d.id, decision:'rejeter', motif:motif.trim()}, 'Demande rejetée. Le contenu est rétabli s’il ne reste aucune autre demande.', apres); });
+  actions.append(accepter, rejeter);
+  const tr = row(contenu, qui, d.motif, depuis, actions); return tr;
+}
 function refreshCounts(name) {
-  const count = name === 'contenus' || name === 'retraits' ? bodies[name].querySelectorAll('tr:not(.preview-row)').length : bodies[name].children.length;
+  const count = name === 'contenus' || name === 'retraits' || name === 'commentaires' || name === 'demandes' ? bodies[name].querySelectorAll('tr:not(.preview-row)').length : bodies[name].children.length;
   const nav=document.getElementById('nav-count-'+name); if(nav)nav.textContent=String(count);
   const big=document.getElementById('compte-contenus-grand'); if(name==='contenus'&&big)big.textContent=String(count);
   empty[name].hidden=count>0;
@@ -65,10 +92,12 @@ Layout.ready.then(async session=>{
   if(!session.user){location.href='/connexion.html';return;}
   if(session.user.role!=='admin'){blocage.textContent='Cette page est réservée aux administrateurs.';blocage.hidden=false;return;}
   try {
-    const [contenus,createurs,retraits,publies]=await Promise.all([Api.get('/admin/contenus'),Api.get('/admin/createurs'),Api.get('/admin/retraits'),Api.get('/contenus?limite=1')]);
+    const [contenus,createurs,retraits,publies,commentaires,demandes]=await Promise.all([Api.get('/admin/contenus'),Api.get('/admin/createurs'),Api.get('/admin/retraits'),Api.get('/contenus?limite=1'),Api.get('/admin/commentaires'),Api.get('/admin/demandes-retrait')]);
     bodies.contenus.replaceChildren(...contenus.map(contenuRow));
     bodies.createurs.replaceChildren(...createurs.map(createurRow));
     bodies.retraits.replaceChildren(...retraits.map(retraitRow));
+    bodies.commentaires.replaceChildren(...commentaires.map(commentaireRow));
+    bodies.demandes.replaceChildren(...demandes.map(demandeRow));
     document.getElementById('contenus-publies').textContent=String(publies.total ?? '—');
     Object.keys(bodies).forEach(refreshCounts);
     document.getElementById('espace').hidden=false;

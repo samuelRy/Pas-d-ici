@@ -4,7 +4,8 @@ const money = n => new Intl.NumberFormat('fr-FR').format(Number(n || 0)) + ' FCF
 const types = { video: 'Vidéo', photo: 'Photos', texte: 'Article' };
 const statuts = {
   publie: ['Publié', 'pastille-ok'], en_validation: ['En validation', 'pastille-attente'],
-  refuse: ['Refusé', 'pastille-refus'], brouillon: ['Brouillon', 'pastille-neutre']
+  refuse: ['Refusé', 'pastille-refus'], brouillon: ['Brouillon', 'pastille-neutre'],
+  suspendu: ['Suspendu', 'pastille-attente'], retire: ['Retiré', 'pastille-refus']
 };
 Layout.ready.then(async session => {
   const alerte = document.getElementById('alerte');

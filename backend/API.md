@@ -120,3 +120,42 @@ Une demande réserve le montant sur le solde dès sa création. L'approbation ma
 ## Publications
 
 `POST /api/contenus` accepte les types `video`, `photo` et `texte`. Les galeries photo acceptent 1 à 20 images dans `fichiers[]` et un champ `photos_gratuites` qui indique combien des premières images peuvent être consultées gratuitement. Les articles utilisent `chapeau`, `corps` et `sources`.
+
+## Protocole culturel (publication)
+
+`POST /api/contenus` exige désormais, pour les trois types de contenu :
+- `consentement` : case cochée (`1`). Le créateur atteste détenir les droits sur le contenu et avoir obtenu l'accord des personnes filmées ou photographiées, de la troupe ou du détenteur du savoir. Sans elle : 422.
+- `sensibilite` : `ouverte` (défaut) ou `sensible`.
+- `source_savoir` : troupe, détenteur de savoir ou communauté consultée (255 caractères au plus). **Obligatoire** si `sensibilite` vaut `sensible`.
+
+Un contenu `sensible` **ne peut pas être monétisé** : `mode_monetisation` doit valoir `gratuit` (422 sinon). La même règle est inscrite dans la base (contrainte `ck_contenus_sensible_gratuit`). L'administrateur voit la mention « sensible », la source et l'attestation dans la file de modération (`ContenuAValider` : `sensibilite`, `source_savoir`, `consentement_atteste`).
+
+Pour une vidéo, le champ facultatif `apercu` (image JPEG/PNG/WebP, extraite par le navigateur) devient la couverture visible gratuitement. `ContenuPublic` et `Fiche` gagnent `sensibilite` et `couverture_id` ; `Fiche` gagne aussi `source_savoir`. L'image se lit par `GET /api/contenus/media?id=<contenu>&media_id=<couverture_id>`.
+
+## Commentaires et notes
+
+| Méthode | Chemin | Corps | Réponse (`data`) |
+|---|---|---|---|
+| GET | `/api/commentaires?contenu_id=` | — | `{ items: [ { id, auteur_id, auteur, note, texte, cree_le } ], nb_notes, moyenne }` — public, contenus publiés seulement |
+| POST | `/api/commentaires` | `{ contenu_id, note?, texte? }` | `{ id }` — statut 201 ; connexion requise ; `note` de 1 à 5, `texte` 1000 caractères au plus ; un commentaire par utilisateur et par contenu (409) |
+| POST | `/api/commentaires/signaler` | `{ id }` | `null` — connexion requise ; un signalement par utilisateur ; on ne peut pas signaler son propre commentaire (409) |
+| GET | `/api/admin/commentaires` | — | `[ { id, contenu_id, titre, auteur, note, texte, statut, nb_signalements, cree_le } ]` — administrateur, commentaires signalés |
+| POST | `/api/admin/commentaires/decision` | `{ id, decision }` | `null` — `decision` : `masquer`, `retablir` (efface les signalements) ou `supprimer` |
+
+Au troisième signalement distinct, un commentaire passe automatiquement au statut `masque` : il n'est plus renvoyé par `GET /api/commentaires` en attendant la décision de l'administrateur.
+
+## Qualité de lecture des vidéos
+
+`GET /api/contenus/media?id=<contenu>&qualite=<240|360|480|720>` renvoie une version plus légère de la vidéo (la qualité nominale est la hauteur d'une vidéo 16:9 ; une vidéo verticale est limitée sur son côté le plus long). Sans `qualite`, le fichier original est servi. Une valeur hors de la liste donne 400. La règle d'accès (`peutLire`) est la même que pour l'original.
+- **Stockage Cloudinary** : la version réduite est générée à la demande par Cloudinary (transformation `c_limit`, `q_auto`, H.264 en MP4). Si elle n'est pas disponible (vidéo trop grosse pour la transformation à la volée sur l'offre utilisée, délai dépassé, erreur), l'original est servi et l'incident est journalisé.
+- **Stockage local** : la version convertie par `backend/bin/transcoder-videos.php` est servie si elle existe, sinon l'original.
+
+## Retrait de contenu à la demande
+
+| Méthode | Chemin | Corps | Réponse (`data`) |
+|---|---|---|---|
+| POST | `/api/contenus/demande-retrait` | `{ contenu_id, nom, contact, qualite, motif }` | `{ id, message }` — statut 201 ; sans connexion (jeton CSRF requis) ; `qualite` : `personne_filmee`, `troupe_ou_detenteur`, `representant_legal`, `autre` ; `contact` : e-mail ou téléphone ; `motif` de 20 à 2000 caractères ; 3 demandes par heure et par session au plus (429) |
+| GET | `/api/admin/demandes-retrait` | — | `[ { id, contenu_id, titre, createur, statut_contenu, nom, contact, qualite, motif, cree_le } ]` — administrateur, demandes en cours d'examen |
+| POST | `/api/admin/demandes-retrait/decision` | `{ id, decision, motif? }` | `null` — `decision` : `accepter` ou `rejeter` (motif obligatoire pour `rejeter`) |
+
+Une demande **suspend immédiatement** le contenu (statut `suspendu` : invisible du public, visible de son créateur et des administrateurs). Accepter le retire définitivement (statut `retire`) et clôt les autres demandes en cours sur ce contenu ; rejeter le rétablit (`publie`) s'il ne reste aucune autre demande en cours. Le créateur voit le statut dans « Mes contenus » mais jamais l'identité du demandeur. Les coordonnées du demandeur ne sont lisibles que par les administrateurs. Au plus 10 demandes en cours par contenu (409).

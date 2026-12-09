@@ -134,7 +134,7 @@ const Layout = (() => {
         el('span', { class: 'navigation-libelle' }, item.label));
       return link;
     }));
-    const brand = el('a', { class: 'marque', href: '/' }, 'Danses du Bénin');
+    const brand = el('a', { class: 'marque', href: '/' }, el('img', { src: '/img/logo.svg', alt: '', width: '27', height: '32' }), el('span', {}, 'Danses du Bénin'));
     const actions = el('div', { class: 'entete-actions' });
     if (user) {
       actions.append(el('span', { class: 'salutation' }, 'Bonjour, ' + user.nom));

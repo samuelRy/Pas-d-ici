@@ -5,6 +5,8 @@ const STATUTS = {
   en_validation: { libelle: 'En validation', classe: 'pastille-attente' },
   publie: { libelle: 'Publié', classe: 'pastille-ok' },
   refuse: { libelle: 'Refusé', classe: 'pastille-refus' },
+  suspendu: { libelle: 'Suspendu', classe: 'pastille-attente' },
+  retire: { libelle: 'Retiré', classe: 'pastille-refus' },
 };
 const TYPES = { video: 'Vidéo', photo: 'Photos', texte: 'Article' };
 
@@ -48,8 +50,8 @@ Layout.ready.then(async (session) => {
               { class: 'ligne-detail' },
               (TYPES[contenu.type] || contenu.type) + ' · ' + contenu.danse + ' · ' + libellePrix(contenu)
             ),
-            contenu.statut === 'refuse' && contenu.motif_refus
-              ? Layout.el('span', { class: 'ligne-detail ligne-motif' }, 'Motif du refus : ' + contenu.motif_refus)
+            (contenu.statut === 'refuse' || contenu.statut === 'suspendu' || contenu.statut === 'retire') && contenu.motif_refus
+              ? Layout.el('span', { class: 'ligne-detail ligne-motif' }, (contenu.statut === 'refuse' ? 'Motif du refus : ' : 'Information : ') + contenu.motif_refus)
               : ''
           ),
           Layout.el('span', { class: 'pastille ' + statut.classe }, statut.libelle)

@@ -6,9 +6,44 @@ const alerte = document.getElementById('alerte');
 const STATUTS = {
   brouillon: "Ce contenu est un brouillon : il n'est pas visible du public.",
   en_validation: "Ce contenu est en attente de validation : il n'est pas encore visible du public.",
+  suspendu: "Ce contenu est suspendu le temps de l'examen d'une demande de retrait : il n'est plus visible du public.",
+  retire: "Ce contenu a été retiré à la suite d'une demande de retrait : il n'est plus visible du public.",
   refuse: "Ce contenu a été refusé : il n'est pas visible du public.",
 };
 const TYPES = { video: 'Vidéo', photo: 'Photos', texte: 'Article' };
+
+/* Qualités proposées : poids indicatifs mesurés sur une vidéo d'essai (voir le mémoire), en Mo par heure. */
+const QUALITES = [
+  { valeur: '360', libelle: 'Économique 360p', mo: 105 },
+  { valeur: '480', libelle: 'Standard 480p', mo: 150 },
+  { valeur: '720', libelle: 'Haute 720p', mo: 260 },
+  { valeur: '', libelle: 'Originale (peut être très lourde)', mo: null },
+];
+function qualiteParDefaut() {
+  try { const memo = localStorage.getItem('qualite_video'); if (memo !== null && QUALITES.some(q => q.valeur === memo)) return memo; } catch { /* stockage indisponible */ }
+  const connexion = navigator.connection || {};
+  if (connexion.saveData || ['slow-2g', '2g', '3g'].includes(connexion.effectiveType)) return '360';
+  return window.innerWidth <= 800 ? '480' : '720';
+}
+function urlVideo(id, qualite) {
+  return '/api/contenus/media?id=' + encodeURIComponent(id) + (qualite ? '&qualite=' + encodeURIComponent(qualite) : '');
+}
+function choixQualite(contenu, video) {
+  const zone = document.getElementById('choix-qualite');
+  const liste = document.getElementById('qualite-video');
+  const aide = document.getElementById('aide-qualite');
+  liste.replaceChildren(...QUALITES.map(q => el('option', { value: q.valeur }, q.libelle + (q.mo ? ' · environ ' + q.mo + ' Mo/h' : ''))));
+  liste.value = video.dataset.qualite;
+  aide.textContent = 'Une qualité plus basse consomme moins de données mobiles.';
+  zone.hidden = false;
+  liste.addEventListener('change', () => {
+    const reprise = video.currentTime; const enPause = video.paused;
+    try { localStorage.setItem('qualite_video', liste.value); } catch { /* stockage indisponible */ }
+    video.dataset.qualite = liste.value;
+    video.src = urlVideo(contenu.id, liste.value);
+    video.addEventListener('loadedmetadata', () => { video.currentTime = reprise; if (!enPause) video.play().catch(() => {}); }, { once: true });
+  });
+}
 
 function lecteur(contenu) {
   const zone = document.getElementById('lecteur');
@@ -25,7 +60,10 @@ function lecteur(contenu) {
     return;
   }
   if (contenu.type === 'video') {
-    zone.replaceChildren(el('div', { class: 'lecteur' }, el('video', { controls: '', preload: 'metadata', src: '/api/contenus/media?id=' + encodeURIComponent(contenu.id) })));
+    const qualite = qualiteParDefaut();
+    const video = el('video', Object.assign({ controls: '', preload: 'metadata', 'data-qualite': qualite, src: urlVideo(contenu.id, qualite) }, contenu.couverture_id ? { poster: '/api/contenus/media?id=' + encodeURIComponent(contenu.id) + '&media_id=' + encodeURIComponent(contenu.couverture_id) } : {}));
+    zone.replaceChildren(el('div', { class: 'lecteur' }, video));
+    choixQualite(contenu, video);
   } else {
     zone.replaceChildren(el('div', { class: 'article-couverture' }, el('span', {}, 'ARTICLE CULTUREL'), el('span', {}, contenu.danse)));
   }
@@ -118,6 +156,16 @@ Layout.ready.then(async (session) => {
       note.hidden = false;
     }
 
+    if (contenu.sensibilite === 'sensible') {
+      const noteSensible = document.getElementById('note-sensible');
+      noteSensible.textContent = 'Contenu sensible : accès libre, non monétisable. Communauté ou détenteur de savoir consulté : ' + (contenu.source_savoir || 'non précisé') + '.';
+      noteSensible.hidden = false;
+    }
+
+    if (contenu.statut === 'publie') {
+      document.getElementById('lien-retrait').href = '/demande-retrait.html?id=' + encodeURIComponent(contenu.id);
+      document.getElementById('zone-retrait').hidden = false;
+    }
     lecteur(contenu);
     afficherArticle(contenu);
     boiteAcces(contenu, session.user);

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/img/apple-touch-icon.png"><meta name="theme-color" content="#0E6B3C"><title>Demander le retrait d’un contenu — Danses du Bénin</title>
+</head>
+<body>
+  <header class="entete" id="entete"></header>
+  <main class="contenu">
+    <p><a id="retour" href="/explorer.html">← Retour</a></p>
+    <h1>Demander le retrait d’un contenu</h1>
+    <p class="chapeau" id="sur-contenu"></p>
+    <p class="note">Vous êtes une personne filmée ou photographiée, une troupe, un détenteur de savoir ou un représentant légal ? Votre demande suspend immédiatement le contenu le temps de son examen par l’équipe, qui vous répondra à l’adresse ou au numéro indiqué. Vos coordonnées ne sont visibles que des administrateurs.</p>
+    <div class="alerte" id="alerte" role="alert" hidden></div>
+    <p class="succes" id="succes" role="status" hidden></p>
+    <form class="formulaire" id="formulaire" hidden>
+      <label for="nom">Votre nom <span class="requis">*</span></label>
+      <input id="nom" name="nom" type="text" required minlength="2" maxlength="120" autocomplete="name">
+      <label for="contact">Adresse e-mail ou téléphone <span class="requis">*</span></label>
+      <input id="contact" name="contact" type="text" required maxlength="190" autocomplete="email">
+      <label for="qualite">Votre lien avec ce contenu <span class="requis">*</span></label>
+      <select id="qualite" name="qualite" required>
+        <option value="personne_filmee">Je suis une personne filmée ou photographiée</option>
+        <option value="troupe_ou_detenteur">Je représente la troupe, le détenteur de savoir ou la communauté</option>
+        <option value="representant_legal">Je suis le représentant légal d’une personne mineure filmée</option>
+        <option value="autre">Autre</option>
+      </select>
+      <label for="motif">Pourquoi demandez-vous ce retrait ? <span class="requis">*</span></label>
+      <textarea id="motif" name="motif" required minlength="20" maxlength="2000" rows="5" placeholder="Expliquez en quelques phrases : absence d’accord, rite réservé aux initiés, atteinte à l’image…"></textarea>
+      <button type="submit" class="bouton bouton-large">Envoyer ma demande</button>
+    </form>
+  </main>
+  <script src="/js/api.js"></script>
+  <script src="/js/layout.js"></script>
+  <script src="/js/demande-retrait.js"></script>
+</body>
+</html>

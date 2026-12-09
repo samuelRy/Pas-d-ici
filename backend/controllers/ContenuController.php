@@ -4,6 +4,7 @@ declare(strict_types=1);
 final class ContenuController
 {
     private const MODES = ['gratuit', 'unite', 'abonnement'];
+    private const SENSIBILITES = ['ouverte', 'sensible'];
 
     /** POST /api/contenus (multipart/form-data) : vidéo, galerie photo ou article culturel. */
     public function creer(): void
@@ -28,6 +29,18 @@ final class ContenuController
             if (!ctype_digit($raw) || (int) $raw < 1 || (int) $raw > 10000000) $erreurs[] = 'Indiquez un prix en FCFA (nombre entier positif).';
             else $prix = (int) $raw;
         }
+        // Protocole culturel : consentement attesté, niveau de sensibilité, source du savoir.
+        $sensibilite = is_string($in['sensibilite'] ?? null) ? $in['sensibilite'] : 'ouverte';
+        if (!in_array($sensibilite, self::SENSIBILITES, true)) $erreurs[] = 'Choisissez le niveau de sensibilité du contenu.';
+        $source = is_string($in['source_savoir'] ?? null) ? trim($in['source_savoir']) : '';
+        if (mb_strlen($source) > 255) $erreurs[] = 'La mention de la troupe, du détenteur ou de la communauté est limitée à 255 caractères.';
+        if (!filter_var($in['consentement'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $erreurs[] = 'Vous devez attester détenir les droits sur ce contenu et avoir obtenu l’accord des personnes concernées.';
+        }
+        if ($sensibilite === 'sensible') {
+            if ($source === '') $erreurs[] = 'Pour un contenu sensible, indiquez la troupe, le détenteur de savoir ou la communauté consultée.';
+            if ($mode !== 'gratuit') $erreurs[] = 'Un contenu sensible ne peut pas être monétisé : choisissez l’accès libre.';
+        }
         $chapeau = is_string($in['chapeau'] ?? null) ? trim($in['chapeau']) : '';
         $corps = is_string($in['corps'] ?? null) ? trim($in['corps']) : '';
         $sources = is_string($in['sources'] ?? null) ? trim($in['sources']) : '';
@@ -40,10 +53,16 @@ final class ContenuController
         }
         if ($erreurs !== []) throw new ValidationException($erreurs);
 
-        $cheminVideo = null; $cheminsPhotos = [];
+        $cheminVideo = null; $cheminApercu = null; $cheminsPhotos = [];
         try {
             if ($type === 'video') {
                 $cheminVideo = StockageService::enregistrerVideo($_FILES['fichier'] ?? null);
+                // Aperçu extrait côté navigateur : facultatif, un échec n'empêche pas la publication.
+                $apercu = $_FILES['apercu'] ?? null;
+                if (is_array($apercu) && ($apercu['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+                    try { $cheminApercu = StockageService::enregistrerImage($apercu); }
+                    catch (ValidationException) { $cheminApercu = null; }
+                }
             } elseif ($type === 'photo') {
                 $uploads = $_FILES['fichiers'] ?? $_FILES['fichier'] ?? null;
                 if (!is_array($uploads) || !isset($uploads['name'])) throw new ValidationException(['Choisissez au moins une photo.']);
@@ -57,12 +76,14 @@ final class ContenuController
                     $cheminsPhotos[] = StockageService::enregistrerImage($uploads);
                 }
             }
-            $donnees = ['danse_id' => (int) $danseId, 'titre' => $titre, 'contexte' => $contexte !== '' ? $contexte : null, 'mode' => $mode, 'prix' => $prix];
-            if ($type === 'video') $id = Contenu::creerVideo((int) $user['id'], $donnees, (string) $cheminVideo);
+            $donnees = ['danse_id' => (int) $danseId, 'titre' => $titre, 'contexte' => $contexte !== '' ? $contexte : null, 'mode' => $mode, 'prix' => $prix,
+                'consentement' => true, 'sensibilite' => $sensibilite, 'source' => $source !== '' ? $source : null];
+            if ($type === 'video') $id = Contenu::creerVideo((int) $user['id'], $donnees, (string) $cheminVideo, $cheminApercu);
             elseif ($type === 'photo') $id = Contenu::creerPhotos((int) $user['id'], $donnees, $cheminsPhotos, (int) $photosGratuites);
             else $id = Contenu::creerArticle((int) $user['id'], $donnees, $chapeau, $corps, $sources !== '' ? $sources : null);
         } catch (Throwable $e) {
             if ($cheminVideo !== null) StockageService::supprimer($cheminVideo);
+            if ($cheminApercu !== null) StockageService::supprimer($cheminApercu);
             foreach ($cheminsPhotos as $path) StockageService::supprimer($path);
             throw $e;
         }
@@ -132,6 +153,9 @@ final class ContenuController
             'mode_monetisation' => $contenu['mode_monetisation'],
             'prix'              => $contenu['prix'] !== null ? (int) $contenu['prix'] : null,
             'statut'            => $contenu['statut'],
+            'sensibilite'       => $contenu['sensibilite'],
+            'source_savoir'     => $contenu['source_savoir'],
+            'couverture_id'     => Contenu::couvertureId($id),
             'publie_le'         => $contenu['publie_le'],
             'peut_lire'         => $peutLire,
             'chapeau'           => $article['chapeau'] ?? null,
@@ -154,11 +178,14 @@ final class ContenuController
             Response::erreurs(['Ce contenu est payant : accès réservé.'], 403);
         }
 
+        // ?qualite=240|360|480|720 : version plus légère d'une vidéo (réduit le coût des données du spectateur).
+        $qualite = QualiteVideo::demandee($_GET['qualite'] ?? null);
+
         $chemin = Contenu::cheminMedia((int) $contenu['id'], $mediaId === null ? null : (int) $mediaId);
         if ($chemin === null) {
             Response::erreurs(['Fichier introuvable.'], 404);
         }
-        StockageService::envoyer($chemin);
+        StockageService::envoyer($chemin, $contenu['type'] === 'video' && $mediaId === null ? $qualite : null);
     }
 
     /** Contenu demandé par ?id=, ou réponse 404 (on ne révèle pas l'existence d'un contenu non publié). */
