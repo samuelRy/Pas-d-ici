@@ -53,7 +53,12 @@ final class ContenuController
         }
         if ($erreurs !== []) throw new ValidationException($erreurs);
 
-        $cheminVideo = null; $cheminApercu = null; $cheminsPhotos = [];
+        $cheminVideo = null; $cheminApercu = null; $cheminsPhotos = []; $dureeSecondes = null;
+        if ($type === 'video' && isset($in['duree_secondes']) && $in['duree_secondes'] !== '') {
+            $dureeValidee = filter_var($in['duree_secondes'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 86400]]);
+            if ($dureeValidee === false) throw new ValidationException(['Durée de vidéo invalide.'], 400);
+            $dureeSecondes = (int) $dureeValidee;
+        }
         try {
             if ($type === 'video') {
                 $cheminVideo = StockageService::enregistrerVideo($_FILES['fichier'] ?? null);
@@ -78,7 +83,7 @@ final class ContenuController
             }
             $donnees = ['danse_id' => (int) $danseId, 'titre' => $titre, 'contexte' => $contexte !== '' ? $contexte : null, 'mode' => $mode, 'prix' => $prix,
                 'consentement' => true, 'sensibilite' => $sensibilite, 'source' => $source !== '' ? $source : null];
-            if ($type === 'video') $id = Contenu::creerVideo((int) $user['id'], $donnees, (string) $cheminVideo, $cheminApercu);
+            if ($type === 'video') $id = Contenu::creerVideo((int) $user['id'], $donnees, (string) $cheminVideo, $cheminApercu, $dureeSecondes);
             elseif ($type === 'photo') $id = Contenu::creerPhotos((int) $user['id'], $donnees, $cheminsPhotos, (int) $photosGratuites);
             else $id = Contenu::creerArticle((int) $user['id'], $donnees, $chapeau, $corps, $sources !== '' ? $sources : null);
         } catch (Throwable $e) {
@@ -156,6 +161,7 @@ final class ContenuController
             'sensibilite'       => $contenu['sensibilite'],
             'source_savoir'     => $contenu['source_savoir'],
             'couverture_id'     => Contenu::couvertureId($id),
+            'duree_secondes'    => isset($contenu['duree_secondes']) ? (int) $contenu['duree_secondes'] : null,
             'publie_le'         => $contenu['publie_le'],
             'peut_lire'         => $peutLire,
             'chapeau'           => $article['chapeau'] ?? null,

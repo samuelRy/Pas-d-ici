@@ -56,13 +56,35 @@ function lecteur(contenu) {
     zone.replaceChildren(gallery); return;
   }
   if (!contenu.peut_lire && contenu.mode_monetisation !== 'gratuit') {
-    zone.replaceChildren(el('div', { class: 'lecteur lecteur-verrouille' }, el('span', {}, 'Contenu réservé · débloquez l’accès pour le consulter')));
+    const verrou = el('div', { class: 'lecteur lecteur-verrouille' });
+    if (contenu.type === 'video' && contenu.couverture_id) {
+      const image = el('img', {
+        class: 'apercu-verrouille-image',
+        src: '/api/contenus/media?id=' + encodeURIComponent(contenu.id) + '&media_id=' + encodeURIComponent(contenu.couverture_id),
+        alt: 'Aperçu de ' + contenu.titre
+      });
+      image.addEventListener('error', () => image.remove(), { once: true });
+      verrou.append(image);
+    }
+    verrou.append(el('span', { class: 'verrou-message' }, 'Aperçu · débloquez l’accès pour regarder la vidéo complète'));
+    zone.replaceChildren(verrou);
     return;
   }
   if (contenu.type === 'video') {
     const qualite = qualiteParDefaut();
     const video = el('video', Object.assign({ controls: '', preload: 'metadata', 'data-qualite': qualite, src: urlVideo(contenu.id, qualite) }, contenu.couverture_id ? { poster: '/api/contenus/media?id=' + encodeURIComponent(contenu.id) + '&media_id=' + encodeURIComponent(contenu.couverture_id) } : {}));
     zone.replaceChildren(el('div', { class: 'lecteur' }, video));
+    const duree = el('p', { class: 'ligne-detail duree-detail' });
+    const afficherDuree = secondes => {
+      const total = Math.floor(Number(secondes));
+      if (!(total > 0)) return;
+      const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), sec = total % 60;
+      const label = h > 0 ? h + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0') : m + ':' + String(sec).padStart(2, '0');
+      duree.textContent = 'Durée : ' + label;
+    };
+    afficherDuree(contenu.duree_secondes);
+    video.addEventListener('loadedmetadata', () => afficherDuree(video.duration), { once: true });
+    zone.append(duree);
     choixQualite(contenu, video);
   } else {
     zone.replaceChildren(el('div', { class: 'article-couverture' }, el('span', {}, 'ARTICLE CULTUREL'), el('span', {}, contenu.danse)));

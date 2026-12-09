@@ -19,6 +19,8 @@ const sources = document.getElementById('sources');
 const contexte = document.getElementById('contexte_culturel');
 let fichiersPhotos = [];
 let apercuBlob = null;
+let dureeVideoSecondes = null;
+let attenteDureeVideo = Promise.resolve();
 const apercuVideo = document.getElementById('apercu-video');
 const aideApercu = document.getElementById('aide-apercu');
 const selectSensibilite = document.getElementById('sensibilite');
@@ -42,14 +44,17 @@ function majSensibilite() {
 }
 /* Aperçu de la vidéo : une image est extraite dans le navigateur (aucun traitement serveur). */
 function capturerApercu(file) {
-  apercuBlob = null; apercuVideo.hidden = true; aideApercu.hidden = true;
-  if (!file) return;
+  apercuBlob = null; dureeVideoSecondes = null; apercuVideo.hidden = true; aideApercu.hidden = true;
+  if (!file) return Promise.resolve();
+  return new Promise(resolve => {
   const url = URL.createObjectURL(file);
   const video = document.createElement('video');
   const liberer = () => URL.revokeObjectURL(url);
   video.muted = true; video.preload = 'metadata'; video.playsInline = true;
   video.addEventListener('loadedmetadata', () => {
     const d = Number.isFinite(video.duration) ? video.duration : 0;
+    dureeVideoSecondes = d > 0 ? Math.round(d) : null;
+    resolve();
     video.currentTime = d > 0 ? Math.min(Math.max(d * 0.1, 0.5), d / 2) : 0;
   }, { once: true });
   video.addEventListener('seeked', () => {
@@ -65,8 +70,9 @@ function capturerApercu(file) {
       apercuVideo.src = URL.createObjectURL(blob); apercuVideo.hidden = false; aideApercu.hidden = false;
     }, 'image/jpeg', 0.8);
   }, { once: true });
-  video.addEventListener('error', liberer, { once: true });
+  video.addEventListener('error', () => { liberer(); resolve(); }, { once: true });
   video.src = url;
+  });
 }
 function majTempsLecture() {
   const words = corps.value.trim().split(/\s+/).filter(Boolean).length;
@@ -135,7 +141,7 @@ Layout.ready.then(async session => {
 document.querySelectorAll('.segment').forEach(b => b.addEventListener('click', () => { typeContenu.value = b.dataset.type; typeContenu.dispatchEvent(new Event('change')); }));
 typeContenu.addEventListener('change', majType);
 selectSensibilite.addEventListener('change', majSensibilite);
-fichier.addEventListener('change', () => capturerApercu(fichier.files && fichier.files[0]));
+fichier.addEventListener('change', () => { attenteDureeVideo = capturerApercu(fichier.files && fichier.files[0]); });
 formulaire.elements.mode_monetisation.forEach(r => r.addEventListener('change', majPrix));
 galerie.addEventListener('change', () => {
   if (galerie.files.length > 20) { Layout.showErrors(alerte, ['Choisissez 20 photos maximum.']); galerie.value = ''; }
@@ -150,14 +156,15 @@ formulaire.addEventListener('submit', async event => {
   if (typeContenu.value === 'photo' && (!galerie.files.length || galerie.files.length > 20)) { Layout.showErrors(alerte, ['Choisissez entre 1 et 20 photos.']); return; }
   if (typeContenu.value === 'photo' && Number(document.getElementById('photos_gratuites').value) > galerie.files.length) { Layout.showErrors(alerte, ['Le nombre de photos visibles gratuitement ne peut pas dépasser le nombre de photos déposées.']); return; }
   const bouton = formulaire.querySelector('button[type="submit"]'); const original = bouton.textContent; bouton.disabled = true; bouton.textContent = 'Envoi en cours…';
+  if (typeContenu.value === 'video') await attenteDureeVideo;
   const data = new FormData(formulaire);
   if (typeContenu.value === 'photo') { data.delete('fichier'); data.delete('fichiers[]'); Array.from(galerie.files).forEach(file => data.append('fichiers[]', file)); }
-  if (typeContenu.value === 'video') { data.delete('fichiers[]'); if (apercuBlob) data.append('apercu', apercuBlob, 'apercu.jpg'); }
+  if (typeContenu.value === 'video') { data.delete('fichiers[]'); if (dureeVideoSecondes) data.set('duree_secondes', String(dureeVideoSecondes)); if (apercuBlob) data.append('apercu', apercuBlob, 'apercu.jpg'); }
   if (typeContenu.value !== 'texte') { data.delete('chapeau'); data.delete('corps'); data.delete('sources'); }
   if (typeContenu.value === 'texte') { data.delete('fichier'); data.delete('fichiers[]'); data.delete('contexte_culturel'); }
   if (formulaire.elements.mode_monetisation.value !== 'unite') data.delete('prix');
   try {
-    await Api.post('/contenus', data); formulaire.reset(); apercuBlob = null; apercuVideo.hidden = true; aideApercu.hidden = true; fichiersPhotos = []; apercusPhotos.replaceChildren(); apercusPhotos.hidden = true; aideCouverture.hidden = true; majType(); majTempsLecture(); succes.hidden = false; succes.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await Api.post('/contenus', data); formulaire.reset(); apercuBlob = null; dureeVideoSecondes = null; attenteDureeVideo = Promise.resolve(); apercuVideo.hidden = true; aideApercu.hidden = true; fichiersPhotos = []; apercusPhotos.replaceChildren(); apercusPhotos.hidden = true; aideCouverture.hidden = true; majType(); majTempsLecture(); succes.hidden = false; succes.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) { Layout.showErrors(alerte, error.erreurs || [error.message]); alerte.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   finally { bouton.disabled = false; bouton.textContent = original; }
 });

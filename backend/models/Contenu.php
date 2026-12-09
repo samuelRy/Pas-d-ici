@@ -9,7 +9,7 @@ final class Contenu
      * @param array{danse_id:int,titre:string,contexte:?string,mode:string,prix:?int} $d
      * @return int identifiant du contenu
      */
-    public static function creerVideo(int $createurId, array $d, string $cheminFichier, ?string $cheminApercu = null): int
+    public static function creerVideo(int $createurId, array $d, string $cheminFichier, ?string $cheminApercu = null, ?int $dureeSecondes = null): int
     {
         $pdo = Database::pdo();
         $pdo->beginTransaction();
@@ -28,9 +28,9 @@ final class Contenu
             $id = (int) $pdo->lastInsertId();
 
             $pdo->prepare(
-                'INSERT INTO medias (contenu_id, chemin_fichier, ordre, est_couverture, est_apercu_gratuit)
-                 VALUES (:contenu, :chemin, 1, 0, 0)'
-            )->execute(['contenu' => $id, 'chemin' => $cheminFichier]);
+                'INSERT INTO medias (contenu_id, chemin_fichier, ordre, est_couverture, est_apercu_gratuit, duree_secondes)
+                 VALUES (:contenu, :chemin, 1, 0, 0, :duree)'
+            )->execute(['contenu' => $id, 'chemin' => $cheminFichier, 'duree' => $dureeSecondes]);
 
             // Aperçu extrait de la vidéo : image de couverture, visible gratuitement (carte et lecteur).
             if ($cheminApercu !== null) {
@@ -289,7 +289,8 @@ final class Contenu
 
         $stmt = $pdo->prepare(
             'SELECT c.id, c.type, c.titre, c.mode_monetisation, c.prix, c.publie_le, c.sensibilite, d.nom AS danse, u.nom AS createur,
-                    (SELECT m.id FROM medias m WHERE m.contenu_id = c.id AND m.est_couverture = 1 AND m.est_apercu_gratuit = 1 ORDER BY m.ordre, m.id LIMIT 1) AS couverture_id
+                    (SELECT m.id FROM medias m WHERE m.contenu_id = c.id AND m.est_couverture = 1 AND m.est_apercu_gratuit = 1 ORDER BY m.ordre, m.id LIMIT 1) AS couverture_id,
+                    (SELECT m.duree_secondes FROM medias m WHERE m.contenu_id = c.id AND c.type = \'video\' AND m.ordre = 1 LIMIT 1) AS duree_secondes
                FROM contenus c
                JOIN danses d ON d.id = c.danse_id
                JOIN utilisateurs u ON u.id = c.createur_id
@@ -315,6 +316,7 @@ final class Contenu
             'publie_le'         => $r['publie_le'],
             'sensibilite'       => $r['sensibilite'],
             'couverture_id'     => $r['couverture_id'] !== null ? (int) $r['couverture_id'] : null,
+            'duree_secondes'   => $r['duree_secondes'] !== null ? (int) $r['duree_secondes'] : null,
         ], $stmt->fetchAll());
 
         return ['items' => $items, 'total' => $total];
@@ -325,7 +327,8 @@ final class Contenu
     {
         $stmt = Database::pdo()->prepare(
             'SELECT c.id, c.createur_id, c.type, c.titre, c.contexte_culturel, c.mode_monetisation, c.prix,
-                    c.statut, c.nb_vues, c.publie_le, c.sensibilite, c.source_savoir, d.nom AS danse, d.region_origine, u.nom AS createur
+                    c.statut, c.nb_vues, c.publie_le, c.sensibilite, c.source_savoir, d.nom AS danse, d.region_origine, u.nom AS createur,
+                    (SELECT m.duree_secondes FROM medias m WHERE m.contenu_id = c.id AND c.type = \'video\' AND m.ordre = 1 LIMIT 1) AS duree_secondes
                FROM contenus c
                JOIN danses d ON d.id = c.danse_id
                JOIN utilisateurs u ON u.id = c.createur_id

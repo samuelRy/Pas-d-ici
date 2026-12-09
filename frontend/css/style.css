@@ -15,7 +15,13 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+html { min-height: 100%; overflow-y: auto; }
+
 body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   margin: 0;
   background: var(--creme);
   color: var(--encre);
@@ -307,7 +313,10 @@ h2 { margin: 24px 0 8px; font-family: 'Bricolage Grotesque', system-ui, sans-ser
   font-weight: 400;
 }
 .carte-contenu:hover { text-decoration: none; border-color: var(--vert); }
-.vignette { position: relative; display: flex; align-items: center; justify-content: center; height: 150px; }
+.vignette { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; height: 150px; overflow: hidden; }
+.vignette-image { position: absolute; z-index: 0; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.lecture { position: relative; z-index: 1; }
+.duree-video { position: absolute; z-index: 2; right: 9px; bottom: 9px; padding: 3px 7px; border-radius: 5px; background: rgba(0,0,0,.78); color: #fff; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .carte-corps { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
 .etiquette { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gris); }
 
@@ -587,3 +596,23 @@ h2 { margin: 24px 0 8px; font-family: 'Bricolage Grotesque', system-ui, sans-ser
 .lien-retrait { margin-top:28px; }
 
 .admin-marque img { height:32px; width:auto; margin-bottom:4px; }
+
+/* Défilement mobile : la page reste le conteneur vertical, seuls les filtres défilent horizontalement. */
+.filtres-defilant {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+}
+@media (max-width: 800px) {
+  .vignette { height: clamp(135px, 42vw, 190px); }
+  .navigation-basse { padding-bottom: max(7px, env(safe-area-inset-bottom)); }
+  .avec-navigation-basse { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+}
+
+.lecteur-verrouille { position: relative; min-height: 200px; height: auto; overflow: hidden; }
+.apercu-verrouille-image { display: block; width: 100%; max-height: 420px; object-fit: cover; opacity: .72; }
+.verrou-message { position: absolute; left: 50%; top: 50%; width: calc(100% - 32px); transform: translate(-50%, -50%); padding: 12px 16px; border-radius: 10px; background: rgba(0,0,0,.78); color: #fff; text-align: center; }
+.duree-detail { margin: 6px 0 0; font-variant-numeric: tabular-nums; }
