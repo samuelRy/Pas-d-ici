@@ -579,6 +579,7 @@ h2 { margin: 24px 0 8px; font-family: 'Bricolage Grotesque', system-ui, sans-ser
 .protocole-culturel { margin:18px 0; padding:14px 16px; border:1px solid var(--ocre); border-radius:14px; background:var(--ocre-clair); }
 .protocole-culturel legend { padding:0 6px; font-weight:600; color:var(--encre); }
 .case-consentement { display:flex; gap:10px; align-items:flex-start; margin-top:12px; font-size:14px; line-height:1.4; }
+.consentement { width: 50px; }
 .case-consentement input { flex:none; width:22px; height:22px; margin-top:2px; }
 .apercu-video { display:block; max-width:100%; width:260px; margin-top:10px; border-radius:10px; border:1px solid var(--bordure); }
 .badge-sensible { display:inline-block; margin-top:4px; padding:2px 8px; border-radius:999px; background:var(--ocre-clair); border:1px solid var(--ocre); color:var(--encre); font-size:13px; font-weight:600; }
